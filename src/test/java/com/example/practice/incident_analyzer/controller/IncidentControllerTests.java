@@ -1,0 +1,103 @@
+package com.example.practice.incident_analyzer.controller;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.test.web.servlet.MockMvc;
+
+import java.nio.charset.StandardCharsets;
+
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+class IncidentControllerTests {
+
+    private static final String ENDPOINT = "/api/v1/incidents/analyze";
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @Test
+    void acceptsOneValidTextFile() throws Exception {
+        mockMvc.perform(multipart(ENDPOINT).file(logFile("order-service.txt")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.message").value("Files validated successfully"))
+                .andExpect(jsonPath("$.fileCount").value(1));
+    }
+
+    @Test
+    void acceptsTwoValidTextFiles() throws Exception {
+        mockMvc.perform(multipart(ENDPOINT)
+                        .file(logFile("order-service.txt"))
+                        .file(logFile("payment-service.txt")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.message").value("Files validated successfully"))
+                .andExpect(jsonPath("$.fileCount").value(2));
+    }
+
+    @Test
+    void rejectsRequestWithoutFiles() throws Exception {
+        mockMvc.perform(multipart(ENDPOINT))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errorCode").value("NO_FILES_PROVIDED"))
+                .andExpect(jsonPath("$.message").value("At least one file is required"));
+    }
+
+    @Test
+    void rejectsMoreThanTwoFiles() throws Exception {
+        mockMvc.perform(multipart(ENDPOINT)
+                        .file(logFile("order-service.txt"))
+                        .file(logFile("payment-service.txt"))
+                        .file(logFile("inventory-service.txt")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errorCode").value("TOO_MANY_FILES"))
+                .andExpect(jsonPath("$.message").value("A maximum of two files is allowed"));
+    }
+
+    @Test
+    void rejectsEmptyFile() throws Exception {
+        MockMultipartFile emptyFile = new MockMultipartFile(
+                "files", "order-service.txt", "text/plain", new byte[0]);
+
+        mockMvc.perform(multipart(ENDPOINT).file(emptyFile))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errorCode").value("EMPTY_FILE"))
+                .andExpect(jsonPath("$.message").value("Uploaded files must not be empty"));
+    }
+
+    @Test
+    void rejectsUnsupportedFileFormat() throws Exception {
+        mockMvc.perform(multipart(ENDPOINT).file(logFile("order-service.csv")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errorCode").value("UNSUPPORTED_FILE_FORMAT"))
+                .andExpect(jsonPath("$.message").value("Only .txt files are supported"));
+    }
+
+    @Test
+    void rejectsEntireRequestWhenOneFileIsInvalid() throws Exception {
+        mockMvc.perform(multipart(ENDPOINT)
+                        .file(logFile("order-service.txt"))
+                        .file(logFile("payment-service.csv")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errorCode").value("UNSUPPORTED_FILE_FORMAT"))
+                .andExpect(jsonPath("$.message").value("Only .txt files are supported"));
+    }
+
+    @Test
+    void acceptsTextFileWithUppercaseExtension() throws Exception {
+        mockMvc.perform(multipart(ENDPOINT).file(logFile("order-service.TXT")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.fileCount").value(1));
+    }
+
+    private MockMultipartFile logFile(String filename) {
+        return new MockMultipartFile(
+                "files", filename, "text/plain",
+                "INFO Synthetic log entry".getBytes(StandardCharsets.UTF_8));
+    }
+}
