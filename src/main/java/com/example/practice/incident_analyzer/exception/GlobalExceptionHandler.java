@@ -7,6 +7,8 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.multipart.support.MissingServletRequestPartException;
 
+import java.io.IOException;
+
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
@@ -21,5 +23,11 @@ public class GlobalExceptionHandler {
     public ErrorResponse handleMissingFilePart(MissingServletRequestPartException exception) {
         ValidationErrorCode errorCode = ValidationErrorCode.NO_FILES_PROVIDED;
         return new ErrorResponse(errorCode.name(), errorCode.getMessage());
+    }
+
+    @ExceptionHandler(IOException.class)
+    @ResponseStatus(HttpStatus.INTERNAL_SERVER_ERROR)
+    public ErrorResponse handleLogReadFailure(IOException exception) {
+        return new ErrorResponse("LOG_PROCESSING_FAILED", "Unable to read uploaded log files");
     }
 }

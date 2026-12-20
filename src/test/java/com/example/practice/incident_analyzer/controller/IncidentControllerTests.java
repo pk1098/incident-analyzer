@@ -7,6 +7,8 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.MockMvc;
 
+import java.io.IOException;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
@@ -93,6 +95,22 @@ class IncidentControllerTests {
         mockMvc.perform(multipart(ENDPOINT).file(logFile("order-service.TXT")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.fileCount").value(1));
+    }
+
+    @Test
+    void returnsErrorWhenLogFileCannotBeRead() throws Exception {
+        MockMultipartFile unreadableFile = new MockMultipartFile(
+                "files", "order-service.txt", "text/plain", new byte[]{1}) {
+            @Override
+            public InputStream getInputStream() throws IOException {
+                throw new IOException("Simulated read failure");
+            }
+        };
+
+        mockMvc.perform(multipart(ENDPOINT).file(unreadableFile))
+                .andExpect(status().isInternalServerError())
+                .andExpect(jsonPath("$.errorCode").value("LOG_PROCESSING_FAILED"))
+                .andExpect(jsonPath("$.message").value("Unable to read uploaded log files"));
     }
 
     private MockMultipartFile logFile(String filename) {
