@@ -43,6 +43,30 @@ class IncidentControllerTests {
     }
 
     @Test
+    void returnsNoErrorsToAnalyzeWhenAllGroupsLackErrors() throws Exception {
+        MockMultipartFile orderLogs = logFile("order-service.txt",
+                "2026-12-20T10:15:20Z INFO [order-service] [req-101] com.app.OrderService - Order received");
+        MockMultipartFile paymentLogs = logFile("payment-service.txt",
+                "2026-12-20T10:15:21Z WARN [payment-service] [req-101] com.app.PaymentService - Slow response");
+
+        mockMvc.perform(multipart(ENDPOINT).file(orderLogs).file(paymentLogs))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.message").value("No errors to analyze"))
+                .andExpect(jsonPath("$.fileCount").value(2));
+    }
+
+    @Test
+    void returnsNoErrorsToAnalyzeWhenOnlyMalformedErrorsExist() throws Exception {
+        MockMultipartFile malformed = logFile("order-service.txt",
+                "2026-12-20T99:15:20Z ERROR [order-service] [req-101] com.app.OrderService - Invalid time");
+
+        mockMvc.perform(multipart(ENDPOINT).file(malformed))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.message").value("No errors to analyze"))
+                .andExpect(jsonPath("$.fileCount").value(1));
+    }
+
+    @Test
     void rejectsRequestWithoutFiles() throws Exception {
         mockMvc.perform(multipart(ENDPOINT))
                 .andExpect(status().isBadRequest())
@@ -114,8 +138,13 @@ class IncidentControllerTests {
     }
 
     private MockMultipartFile logFile(String filename) {
-        return new MockMultipartFile(
-                "files", filename, "text/plain",
-                "INFO Synthetic log entry".getBytes(StandardCharsets.UTF_8));
+        String serviceName = filename.substring(0, filename.lastIndexOf('.'));
+        String content = "2026-12-20T10:15:20Z ERROR [" + serviceName
+                + "] [req-101] com.app.Service - Synthetic error";
+        return logFile(filename, content);
+    }
+
+    private MockMultipartFile logFile(String filename, String content) {
+        return new MockMultipartFile("files", filename, "text/plain", content.getBytes(StandardCharsets.UTF_8));
     }
 }
